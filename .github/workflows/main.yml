@@ -1,0 +1,29 @@
+name: Construire l'APK d'essai
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Décompresser le projet
+        run: |
+          ZIP=$(ls stepvia-android*.zip 2>/dev/null | head -n 1); [ -n "$ZIP" ] || ZIP=$(ls *.zip | head -n 1)
+          unzip -q -o "$ZIP" -d projet
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Construire
+        working-directory: projet/stepvia-android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Stepvia-APK-essai
+          path: projet/stepvia-android/app/build/outputs/apk/debug/*.apk
