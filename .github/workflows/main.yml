@@ -17,7 +17,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - name: Licences Android (SDK déjà installé sur GitHub)
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - name: Construire
         working-directory: projet/stepvia-android
         run: |
@@ -27,3 +32,4 @@ jobs:
         with:
           name: Stepvia-APK-essai
           path: projet/stepvia-android/app/build/outputs/apk/debug/*.apk
+          
