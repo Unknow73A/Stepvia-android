@@ -1,0 +1,170 @@
+# Récolte de photos par métier via Pexels (clé gratuite, à mettre dans le secret PEXELS_API_KEY du dépôt) ou Openverse, livrées en un zip dans « Releases ».
+# À déposer dans le dépôt sous : .github/workflows/photos.yml
+# Lancement : onglet Actions > « Photos par métier » > Run workflow, puis remplir la ligne des demandes.
+name: Photos par métier
+on:
+  workflow_dispatch:
+    inputs:
+      demandes:
+        description: "Recherche=nombre, séparées par ; (en anglais, ça trouve mieux)"
+        required: true
+        default: "kebab=20; bakery=20; restaurant=20; burger=20; hair salon=20; car repair=20; florist=20"
+      source:
+        description: "pexels (belles photos, clé demandée) ou openverse (sans clé)"
+        required: true
+        default: "pexels"
+      licences:
+        description: "Pour openverse seulement : cc0,pdm = sans droits ; ajouter by pour élargir"
+        required: true
+        default: "cc0,pdm"
+permissions:
+  contents: write
+jobs:
+  recolte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Outils
+        run: pip install --quiet pillow requests
+      - name: Récolte
+        env:
+          DEMANDES: ${{ inputs.demandes }}
+          LICENCES: ${{ inputs.licences }}
+          SOURCE: ${{ inputs.source }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+        run: |
+          cat > recolte.py <<'PY'
+          import os, re, io, csv, sys, time, zipfile
+          import requests
+          from PIL import Image
+          BASE = os.environ.get("OPENVERSE_BASE", "https://api.openverse.org/v1")
+          UA = {"User-Agent": "stepvia-photos/1.0 (usage personnel ; github actions)"}
+          LIC = re.sub(r"[^a-z0-9,\-]", "", os.environ.get("LICENCES", "cc0,pdm").lower()) or "cc0,pdm"
+          def slug(s):
+              return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-") or "photos"
+          def demandes():
+              out = []
+              for part in re.split(r"[;\n]+", os.environ.get("DEMANDES", "")):
+                  part = part.strip()
+                  if not part:
+                      continue
+                  q, _, n = part.partition("=")
+                  try:
+                      n = max(1, min(60, int(n.strip() or 20)))
+                  except ValueError:
+                      n = 20
+                  if q.strip():
+                      out.append((q.strip(), n))
+              return out
+          SRC = (os.environ.get("SOURCE", "pexels").strip().lower() or "pexels")
+          PEX = os.environ.get("PEXELS_BASE", "https://api.pexels.com/v1")
+          CLE = os.environ.get("PEXELS_API_KEY", "").strip()
+          if SRC == "pexels" and not CLE:
+              sys.exit("Il manque la clé Pexels : ajoute le secret PEXELS_API_KEY dans les réglages du dépôt (Settings > Secrets and variables > Actions).")
+          def cherche_pexels(q, page):
+              r = requests.get(PEX + "/search", headers=dict(UA, Authorization=CLE), timeout=40, params={"query": q, "per_page": 40, "page": page})
+              if r.status_code == 429:
+                  print("  Pexels : limite atteinte pour l'instant. Réessaie dans une heure.")
+                  return []
+              if r.status_code in (401, 403):
+                  sys.exit("Pexels refuse la clé : vérifie le secret PEXELS_API_KEY.")
+              if r.status_code != 200:
+                  print("  Recherche refusée :", r.status_code, r.text[:200])
+                  return []
+              out = []
+              for ph in r.json().get("photos", []):
+                  s = ph.get("src") or {}
+                  out.append({"id": "px%s" % ph.get("id"), "width": ph.get("width") or 0, "url": s.get("large2x") or s.get("original"), "thumbnail": s.get("large"),
+                              "title": ph.get("alt") or "", "creator": ph.get("photographer") or "", "license": "Pexels", "license_version": "",
+                              "foreign_landing_url": ph.get("url") or "", "source": "pexels"})
+              return out
+          def cherche(q, page):
+              if SRC == "pexels":
+                  return cherche_pexels(q, page)
+              r = requests.get(BASE + "/images/", headers=UA, timeout=40, params={
+                  "q": q, "license": LIC, "page_size": 20, "page": page, "category": "photograph"})
+              if r.status_code == 429:
+                  print("  Openverse demande d'attendre (limite atteinte). Pause 60 s.")
+                  time.sleep(60)
+                  r = requests.get(BASE + "/images/", headers=UA, timeout=40, params={
+                      "q": q, "license": LIC, "page_size": 20, "page": page, "category": "photograph"})
+              if r.status_code != 200:
+                  print("  Recherche refusée :", r.status_code, r.text[:200])
+                  return []
+              return r.json().get("results", [])
+          def prend(url):
+              r = requests.get(url, headers=UA, timeout=60)
+              if r.status_code != 200 or len(r.content) < 8000:
+                  return None
+              im = Image.open(io.BytesIO(r.content))
+              im.load()
+              if im.mode != "RGB":
+                  im = im.convert("RGB")
+              return im
+          os.makedirs("sortie", exist_ok=True)
+          lignes, total = [], 0
+          for q, n in demandes():
+              d = slug(q)
+              os.makedirs(os.path.join("sortie", d), exist_ok=True)
+              print("==", q, "→", n, "photos, dossier", d)
+              ok, vus, page = 0, set(), 1
+              while ok < n and page <= 6:
+                  res = cherche(q, page)
+                  page += 1
+                  time.sleep(2)
+                  if not res:
+                      break
+                  for it in res:
+                      if ok >= n:
+                          break
+                      if it.get("id") in vus:
+                          continue
+                      vus.add(it.get("id"))
+                      if (it.get("width") or 0) and it["width"] < 900:
+                          continue
+                      im = None
+                      for u in (it.get("url"), it.get("thumbnail")):
+                          if not u:
+                              continue
+                          try:
+                              im = prend(u)
+                          except Exception as e:
+                              im = None
+                          if im is not None and im.width >= 500:
+                              break
+                          im = None
+                      if im is None:
+                          continue
+                      im.thumbnail((1600, 1600))
+                      ok += 1
+                      nom = "%s/%s-%02d.jpg" % (d, d, ok)
+                      im.save(os.path.join("sortie", nom), "JPEG", quality=82, optimize=True)
+                      lignes.append([nom, it.get("title") or "", it.get("creator") or "", (it.get("license") or "") + " " + (it.get("license_version") or ""), it.get("foreign_landing_url") or "", it.get("source") or ""])
+                      time.sleep(0.4)
+              print("  gardées :", ok)
+              total += ok
+          with open("sortie/credits.csv", "w", newline="", encoding="utf-8") as f:
+              w = csv.writer(f, delimiter=";")
+              w.writerow(["fichier", "titre", "auteur", "licence", "page d'origine", "source"])
+              w.writerows(lignes)
+          with zipfile.ZipFile("photos-stepvia.zip", "w", zipfile.ZIP_STORED) as z:
+              for root, _, files in os.walk("sortie"):
+                  for fn in sorted(files):
+                      p = os.path.join(root, fn)
+                      z.write(p, os.path.relpath(p, "sortie"))
+          print("TOTAL :", total, "photos")
+          if total == 0:
+              sys.exit("Aucune photo récupérée : voir les messages ci-dessus.")
+          PY
+          python recolte.py
+      - name: Publication du zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEMANDES: ${{ inputs.demandes }}
+          SOURCE: ${{ inputs.source }}
+        run: |
+          gh release create "photos-${{ github.run_number }}" photos-stepvia.zip \
+            --repo "${{ github.repository }}" \
+            --title "Photos par métier n° ${{ github.run_number }}" \
+            --notes "Demandes : $DEMANDES · Source : $SOURCE · Auteurs et pages d'origine dans credits.csv" \
+            --latest=false
