@@ -17,8 +17,8 @@ android {
         applicationId 'fr.sunstep.studio'
         minSdk 29
         targetSdk 36
-        versionCode 20020
-        versionName '2.0.20'
+        versionCode 20021
+        versionName '2.0.21'
     }
 
     signingConfigs {

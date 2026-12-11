@@ -1,6 +1,6 @@
 # Sunstep Studio (Android)
 
-Appli Android du Sunstep Studio 2.0.20. La page du Studio est dans
+Appli Android du Sunstep Studio 2.0.21. La page du Studio est dans
 `app/src/main/assets/www/index.html` (copie exacte de la page en ligne).
 
 - Chaque envoi sur `main` construit l'APK : onglet **Actions**, puis **Releases**.
