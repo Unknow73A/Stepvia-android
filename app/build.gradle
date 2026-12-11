@@ -1,0 +1,68 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Clé personnelle : fournie par les secrets GitHub STUDIO_CLE (fichier .p12 en base64)
+// et STUDIO_CLE_MDP (mot de passe). Le fichier app/studio-cle.p12 est écrit par la
+// construction puis effacé ; il n'est jamais dans le dépôt.
+def clePerso = file('studio-cle.p12')
+def mdpPerso = System.getenv('STUDIO_CLE_MDP') ?: ''
+def avecClePerso = clePerso.exists() && mdpPerso.length() > 0
+
+android {
+    namespace 'fr.sunstep.studio'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'fr.sunstep.studio'
+        minSdk 29
+        targetSdk 36
+        versionCode 20020
+        versionName '2.0.20'
+    }
+
+    signingConfigs {
+        // Clé d'essai : la même à chaque construction, donc les mises à jour
+        // s'installent par-dessus. À remplacer par la clé personnelle.
+        essai {
+            storeFile file('studio-essai.p12')
+            storeType 'pkcs12'
+            storePassword 'sunstep-essai'
+            keyAlias 'studio'
+            keyPassword 'sunstep-essai'
+        }
+        perso {
+            storeFile clePerso
+            storeType 'pkcs12'
+            storePassword mdpPerso
+            keyAlias 'studio'
+            keyPassword mdpPerso
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig avecClePerso ? signingConfigs.perso : signingConfigs.essai
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // La page du Studio est déjà compressée en base64 : ne pas la recompresser.
+    androidResources {
+        noCompress += ['html']
+    }
+}
+
+println(avecClePerso ? 'Signature : clé personnelle' : 'Signature : clé d\'essai')
+
+dependencies {
+    // Aligne les versions de Kotlin tirées par les bibliothèques AndroidX.
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.activity:activity:1.9.3'
+}

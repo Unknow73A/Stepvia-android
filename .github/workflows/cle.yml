@@ -1,0 +1,39 @@
+name: Créer ma clé de signature
+
+on:
+  workflow_dispatch:
+
+jobs:
+  cle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuser si le dépôt est public
+        if: ${{ github.event.repository.private == false }}
+        run: |
+          echo "Le dépôt est public : passe-le en privé avant de créer la clé."
+          exit 1
+
+      - name: Fabriquer la clé
+        run: |
+          MDP=$(openssl rand -base64 30 | tr -d '/+=' | cut -c1-32)
+          keytool -genkeypair -storetype pkcs12 -keystore studio-cle.p12 \
+            -storepass "$MDP" -keypass "$MDP" -alias studio -keyalg RSA -keysize 3072 \
+            -validity 10000 -dname "CN=Sunstep Studio, O=Sunstep, C=FR"
+          mkdir ma-cle
+          base64 -w0 studio-cle.p12 > ma-cle/STUDIO_CLE.txt
+          printf '%s' "$MDP" > ma-cle/STUDIO_CLE_MDP.txt
+          cp studio-cle.p12 ma-cle/studio-cle-copie-a-garder.p12
+          cat > ma-cle/MODE-EMPLOI.txt <<'TXT'
+          1. Sur GitHub, dans ce dépôt : Settings > Secrets and variables > Actions.
+          2. New repository secret : nom STUDIO_CLE, valeur = tout le contenu de STUDIO_CLE.txt.
+          3. New repository secret : nom STUDIO_CLE_MDP, valeur = le contenu de STUDIO_CLE_MDP.txt.
+          4. Range ce dossier en lieu sûr (coffre, clé USB) puis efface-le du téléphone.
+             Sans cette clé, tu ne pourras plus mettre l'appli à jour.
+          TXT
+          rm -f studio-cle.p12
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ma-cle
+          path: ma-cle
+          retention-days: 1
