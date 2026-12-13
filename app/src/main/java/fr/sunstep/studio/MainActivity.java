@@ -253,7 +253,7 @@ public class MainActivity extends ComponentActivity {
                 v.put(MediaStore.MediaColumns.MIME_TYPE,
                         (type == null || type.isEmpty()) ? "application/octet-stream" : type);
                 v.put(MediaStore.MediaColumns.RELATIVE_PATH,
-                        Environment.DIRECTORY_DOWNLOADS + "/Sunstep");
+                        Environment.DIRECTORY_DOWNLOADS + "/SunStair");
                 v.put(MediaStore.MediaColumns.IS_PENDING, 1);
                 ContentResolver cr = getContentResolver();
                 Uri u = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);

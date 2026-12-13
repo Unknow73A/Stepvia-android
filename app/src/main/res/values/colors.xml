@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="fond">#0F1814</color>
-    <color name="or">#E6B84A</color>
+    <color name="fond">#1F5A43</color>
+    <color name="nuit">#0B1A15</color>
+    <color name="or">#F0C36A</color>
 </resources>
