@@ -50,21 +50,26 @@ jobs:
 
       - name: Préparer l'APK
         run: |
+          VER=$(grep -oP "versionName '\K[^']+" app/build.gradle)
+          test -n "$VER"
+          echo "VER=$VER" >> "$GITHUB_ENV"
           mkdir -p sortie
-          cp app/build/outputs/apk/release/app-release.apk sortie/Sunstep-Studio-2.0.21.apk
+          cp app/build/outputs/apk/release/app-release.apk "sortie/SunStair-Studio-$VER.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Sunstep-Studio-APK
-          path: sortie/Sunstep-Studio-2.0.21.apk
+          name: SunStair-Studio-APK
+          path: sortie/SunStair-Studio-${{ env.VER }}.apk
           if-no-files-found: error
 
+      # Seul un envoi sur main publie dans « Releases » ; ailleurs, l'APK reste en artefact pour essai.
       - name: Publier l'APK dans « Releases »
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "studio-2.0.21-${{ github.run_number }}" sortie/Sunstep-Studio-2.0.21.apk \
+          gh release create "studio-$VER-${{ github.run_number }}" "sortie/SunStair-Studio-$VER.apk" \
             --repo "${{ github.repository }}" \
-            --title "Sunstep Studio 2.0.21 (construction ${{ github.run_number }})" \
-            --notes "Touchez Sunstep-Studio-2.0.21.apk pour le télécharger, puis Installer." \
+            --title "SunStair Studio $VER (construction ${{ github.run_number }})" \
+            --notes "Touchez SunStair-Studio-$VER.apk pour le télécharger, puis Installer." \
             --latest

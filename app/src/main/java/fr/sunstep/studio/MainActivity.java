@@ -15,7 +15,11 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.view.DisplayCutout;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
@@ -37,7 +41,7 @@ import androidx.webkit.WebViewAssetLoader;
 import java.io.OutputStream;
 
 /**
- * Sunstep Studio installé.
+ * SunStair Studio installé.
  * La page du Studio est servie en https depuis l'appli
  * (https://appassets.androidplatform.net/assets/www/index.html) :
  * le coffre (crypto.subtle) et la grande base (IndexedDB) fonctionnent.
@@ -52,6 +56,8 @@ public class MainActivity extends ComponentActivity {
     private WebViewAssetLoader chargeur;
     private ValueCallback<Uri[]> fichiersEnAttente;
     private ActivityResultLauncher<Intent> choixFichiers;
+    /** Zones sûres (en px CSS) envoyées à la page : --sa-top, --sa-bottom, --sa-left, --sa-right. */
+    private String zonesJs = null;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -80,17 +86,35 @@ public class MainActivity extends ComponentActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(racine);
 
-        // Bord à bord (Android 15 et plus) : on laisse la place des barres système et du clavier.
+        // Plein écran immersif : barres système cachées (un glissement depuis le bord les montre
+        // un instant). La page reçoit les zones sûres (encoche, barres) en variables CSS ;
+        // seul le clavier réduit la vue.
+        pleinEcran();
         racine.setOnApplyWindowInsetsListener((v, insets) -> {
+            int haut, bas, gauche, droite, clavier = 0;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 android.graphics.Insets b = insets.getInsets(
-                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
-                                | WindowInsets.Type.ime());
-                v.setPadding(b.left, b.top, b.right, b.bottom);
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                clavier = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                haut = b.top; bas = b.bottom; gauche = b.left; droite = b.right;
             } else {
-                v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                        insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+                haut = insets.getSystemWindowInsetTop(); bas = insets.getSystemWindowInsetBottom();
+                gauche = insets.getSystemWindowInsetLeft(); droite = insets.getSystemWindowInsetRight();
+                DisplayCutout c = insets.getDisplayCutout();
+                if (c != null) {
+                    haut = Math.max(haut, c.getSafeInsetTop()); bas = Math.max(bas, c.getSafeInsetBottom());
+                    gauche = Math.max(gauche, c.getSafeInsetLeft()); droite = Math.max(droite, c.getSafeInsetRight());
+                }
             }
+            v.setPadding(0, 0, 0, clavier);
+            if (clavier > 0) bas = 0;
+            float d = getResources().getDisplayMetrics().density;
+            zonesJs = "(function(){var s=document.documentElement.style;"
+                    + "s.setProperty('--sa-top','" + Math.round(haut / d) + "px');"
+                    + "s.setProperty('--sa-bottom','" + Math.round(bas / d) + "px');"
+                    + "s.setProperty('--sa-left','" + Math.round(gauche / d) + "px');"
+                    + "s.setProperty('--sa-right','" + Math.round(droite / d) + "px');})();";
+            envoyerZones();
             return insets;
         });
 
@@ -112,6 +136,11 @@ public class MainActivity extends ComponentActivity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
                 return chargeur.shouldInterceptRequest(req.getUrl());
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                envoyerZones();
             }
 
             @Override
@@ -201,6 +230,39 @@ public class MainActivity extends ComponentActivity {
         } else {
             web.loadUrl(ACCUEIL);
         }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) pleinEcran();
+    }
+
+    /** Cache la barre d'état et la barre de navigation ; un glissement depuis le bord les montre un instant. */
+    @SuppressWarnings("deprecation")
+    private void pleinEcran() {
+        Window w = getWindow();
+        WindowManager.LayoutParams a = w.getAttributes();
+        a.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        w.setAttributes(a);
+        w.setNavigationBarContrastEnforced(false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            w.setDecorFitsSystemWindows(false);
+            WindowInsetsController c = w.getInsetsController();
+            if (c != null) {
+                c.hide(WindowInsets.Type.systemBars());
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN);
+        }
+    }
+
+    private void envoyerZones() {
+        if (web != null && zonesJs != null) web.evaluateJavascript(zonesJs, null);
     }
 
     @Override
