@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Message;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.View;
@@ -58,6 +59,8 @@ public class MainActivity extends ComponentActivity {
     private ActivityResultLauncher<Intent> choixFichiers;
     /** Zones sûres (en px CSS) envoyées à la page : --sa-top, --sa-bottom, --sa-left, --sa-right. */
     private String zonesJs = null;
+    /** Heure du dernier geste « retour » sans rien à fermer : un second geste dans les 2 s quitte. */
+    private long dernierRetour = 0;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -213,15 +216,32 @@ public class MainActivity extends ComponentActivity {
             }
         });
 
+        // Geste « retour » : la page recule d'un cran (fenêtre, aperçu, section, « Mes applis »).
+        // S'il n'y a plus rien à fermer, un second geste dans les 2 secondes quitte l'appli.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (web.canGoBack()) {
-                    web.goBack();
-                } else {
-                    setEnabled(false);
-                    getOnBackPressedDispatcher().onBackPressed();
+                if (web == null) {
+                    finish();
+                    return;
                 }
+                web.evaluateJavascript(
+                        "(function(){try{return !!(window.sunstairBack&&window.sunstairBack())}catch(e){return false}})()",
+                        r -> {
+                            if ("true".equals(r)) return;
+                            if (web != null && web.canGoBack()) {
+                                web.goBack();
+                                return;
+                            }
+                            long maintenant = SystemClock.uptimeMillis();
+                            if (maintenant - dernierRetour < 2000) {
+                                finish();
+                            } else {
+                                dernierRetour = maintenant;
+                                Toast.makeText(MainActivity.this, "Refaites le geste pour quitter le Studio",
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                        });
             }
         });
 

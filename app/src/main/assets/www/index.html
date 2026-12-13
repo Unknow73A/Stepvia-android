@@ -137,7 +137,7 @@ button.vrow{cursor:pointer}.vrow.x{border-color:#f0a08f66;background:#f0a08f14}.
 .cz-h{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .cz-h button{display:flex;flex-direction:column;align-items:center;gap:5px;padding:6px 2px;border:0;background:none;color:inherit;font:600 11.5px system-ui;min-height:44px;cursor:pointer;border-radius:12px}
 .cz-h button:focus-visible,.cz-k button:focus-visible{outline:2px solid #F0C36A}
-/* Appli Android plein écran : l’appli envoie --sa-top/bottom/left/right (0 dans un navigateur) */.ed,.pvw{box-sizing:border-box}.ed{border-top:var(--sa-top,0px) solid var(--bg2)}.pvw{border-top:var(--sa-top,0px) solid transparent;border-bottom:var(--sa-bottom,0px) solid transparent}.app{box-sizing:border-box;padding-left:var(--sa-left,0px);padding-right:var(--sa-right,0px)}</style>
+/* Appli Android plein écran : l’appli envoie --sa-top/bottom/left/right (0 dans un navigateur) */.ed,.pvw{box-sizing:border-box}.ed{border-top:var(--sa-top,0px) solid var(--bg2)}.pvw{border-top:var(--sa-top,0px) solid transparent;border-bottom:var(--sa-bottom,0px) solid transparent}.app{box-sizing:border-box;padding-left:var(--sa-left,0px);padding-right:var(--sa-right,0px)}html,body{height:100%;overflow:hidden;overscroll-behavior:none}</style>
 </head>
 <body>
 <div class="app">
@@ -3127,7 +3127,7 @@ function endOk(){const a=ST.apps[UI.rdvId]||cur();if(!a)return;const c=UI.endc;
  else return;
  a.upd=Date.now();save();UI.sheet=null;UI.raison=null;ST.cur=a.id;UI.tab=c==='signe'?'pub':'apps';rdvClose();toast(c==='signe'?'Signature enregistrée':c==='non'?'Rendez-vous archivé':'Rappel enregistré')}
 $('main').addEventListener('click',click);document.addEventListener('click',e=>{if(e.target.closest('.sheet')||e.target.closest('#pvbar')||e.target.closest('#tabs'))click(e)});
-$('back').onclick=()=>{if(UI.tab==='apps'&&!UI.sheet){UI.sheet='menu';render();return}UI.sheet=null;UI.tab='apps';render()};
+$('back').onclick=()=>{if(UI.tab==='apps'&&!UI.sheet){UI.sheet='menu';render();return}UI.sheet=null;UI.tab='apps';render()};window.sunstairBack=function(){try{if(UI.pvfs){pvFull(false);return true}if(document.body.classList.contains('pv')){document.body.classList.remove('pv');return true}if(UI.sheet){UI.sheet=null;render();return true}const sh=document.querySelector('.sheet');if(sh){sh.click();if(!document.querySelector('.sheet'))return true}const bb=[...document.querySelectorAll('.ed [data-a$="back"]')].find(b=>b.offsetParent);if(bb){bb.click();return true}if(UI.tab!=='apps'){UI.tab='apps';render();return true}}catch(e){}return false};
 $('fab').onclick=()=>{document.body.classList.add('pv');pvBar();setTimeout(fit,260)};
 function click(e){const b=e.target.closest('button,[data-a]');if(!b)return;const d=b.dataset,a=cur();
  if(d.tab){UI.tab=d.tab;if(d.tab!=='pages')UI.pg=null;if(d.tab!=='data')UI.ds='';render();return}
